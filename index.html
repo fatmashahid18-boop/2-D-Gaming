@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Super Platformer - 3 Levels</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #111827; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  body { display: grid; place-items: center; overflow: hidden; }
+  #wrap { width: min(100vw, 1100px); padding: 12px; }
+  #topbar {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    color: white; margin-bottom: 8px; font-weight: 700; font-size: 14px;
+  }
+  #hud { display:flex; gap: 16px; align-items:center; }
+  button {
+    border: 0; border-radius: 10px; padding: 8px 12px; cursor: pointer;
+    font-weight: 800; background: #fbbf24; color: #111827;
+  }
+  button:hover { filter: brightness(1.08); }
+  #game {
+    width: 100%; aspect-ratio: 16/9; display:block; border-radius: 14px;
+    background: #7dd3fc; box-shadow: 0 18px 60px #0008; image-rendering: pixelated;
+  }
+  #help { color:#cbd5e1; text-align:center; font-size:12px; margin-top:7px; }
+  #overlay {
+    position: fixed; inset: 0; display:none; place-items:center; background:#0008; z-index:5;
+  }
+  #panel {
+    width:min(92vw, 430px); background:#fff; color:#111827; border-radius:18px;
+    padding:28px; text-align:center; box-shadow:0 20px 80px #0008;
+  }
+  #panel h1 { margin:0 0 8px; }
+  #panel p { color:#475569; line-height:1.5; }
+  #panel button { font-size:16px; padding:12px 18px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="topbar">
+    <div id="levelName">Level 1 — Easy</div>
+    <div id="hud">
+      <span id="coins">🪙 0</span>
+      <span id="lives">❤️ 3</span>
+      <span id="score">⭐ 0</span>
+      <button id="restart">Restart</button>
+    </div>
+  </div>
+  <canvas id="game" width="960" height="540"></canvas>
+  <div id="help">Move: A/D or ←/→ &nbsp; • &nbsp; Jump: W / ↑ / Space &nbsp; • &nbsp; R: restart level</div>
+</div>
+
+<div id="overlay">
+  <div id="panel">
+    <h1 id="panelTitle">Level Complete!</h1>
+    <p id="panelText"></p>
+    <button id="panelButton">Continue</button>
+  </div>
+</div>
+
+<script>
+(() => {
+"use strict";
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const W = canvas.width, H = canvas.height;
+const GRAVITY = 1900, MOVE = 420, JUMP = 720, MAX_FALL = 1100;
+
+const levels = [
+  {
+    name:"Level 1 — Easy", bg:"#7dd3fc", ground:"#65a30d",
+    spawn:[80,390], goal:[1880,350],
+    platforms:[
+      [0,470,220,70],[280,470,250,70],[590,470,280,70],[930,470,240,70],
+      [1240,470,260,70],[1580,470,420,70],
+      [350,385,130,22],[700,360,130,22],[1030,390,130,22],[1320,350,130,22],
+      [1510,300,130,22]
+    ],
+    coins:[[370,345],[425,345],[720,320],[1080,350],[1365,310],[1555,260],[1760,420]],
+    enemies:[[780,420,1],[1110,420,1],[1660,420,1]]
+  },
+  {
+    name:"Level 2 — Medium", bg:"#f9c74f", ground:"#4d7c0f",
+    spawn:[70,390], goal:[2260,350],
+    platforms:[
+      [0,470,180,70],[245,470,170,70],[480,470,150,70],[700,470,210,70],
+      [985,470,130,70],[1190,470,180,70],[1450,470,190,70],[1720,470,150,70],
+      [1930,470,390,70],
+      [285,380,110,20],[535,330,110,20],[760,365,110,20],[1010,325,100,20],
+      [1220,375,110,20],[1490,335,110,20],[1760,360,100,20],[1990,320,120,20]
+    ],
+    coins:[[310,340],[560,290],[785,325],[1040,285],[1250,335],[1520,295],[1790,320],[2030,280],[2150,420]],
+    enemies:[[330,430,1.15],[805,430,1.25],[1280,430,1.2],[1540,430,1.35],[2000,430,1.45]]
+  },
+  {
+    name:"Level 3 — Hard", bg:"#fb7185", ground:"#365314",
+    spawn:[70,390], goal:[2740,350],
+    platforms:[
+      [0,470,150,70],[220,470,130,70],[420,470,120,70],[610,470,140,70],
+      [820,470,110,70],[1010,470,150,70],[1240,470,110,70],[1430,470,120,70],
+      [1630,470,130,70],[1840,470,100,70],[2010,470,120,70],[2200,470,140,70],
+      [2410,470,100,70],[2570,470,260,70],
+      [245,370,90,20],[450,320,90,20],[650,360,90,20],[850,300,90,20],
+      [1035,350,90,20],[1260,300,90,20],[1450,350,90,20],[1650,290,90,20],
+      [1860,340,90,20],[2030,290,90,20],[2220,340,90,20],[2425,285,90,20],
+      [2600,330,100,20]
+    ],
+    coins:[[270,330],[475,280],[675,320],[875,260],[1060,310],[1285,260],[1475,310],
+            [1675,250],[1885,300],[2055,250],[2245,300],[2450,245],[2640,290]],
+    enemies:[[290,430,1.4],[470,280,1.25],[850,260,1.5],[1060,430,1.45],
+             [1470,430,1.6],[1660,250,1.5],[2040,250,1.7],[2600,290,1.8]]
+  }
+];
+
+let levelIndex=0, level, cameraX=0, score=0, lives=3, coins=0;
+let state="playing", last=0, shake=0;
+const keys = {};
+const player = {x:0,y:0,w:30,h:42,vx:0,vy:0,onGround:false,dir:1};
+
+function loadLevel(i) {
+  levelIndex=i; level=levels[i];
+  player.x=level.spawn[0]; player.y=level.spawn[1]; player.vx=player.vy=0;
+  cameraX=0; state="playing";
+  level.coins = level.coins.map(c => ({x:c[0],y:c[1],taken:false}));
+  level.enemies = level.enemies.map(e => ({x:e[0], y:e[1], w:32,h:34, vx:e[2]*80, alive:true, start:e[0], range:75}));
+  updateHUD();
+}
+function updateHUD(){
+  document.getElementById("levelName").textContent=level.name;
+  document.getElementById("coins").textContent="🪙 "+coins;
+  document.getElementById("lives").textContent="❤️ "+lives;
+  document.getElementById("score").textContent="⭐ "+score;
+}
+function resetGame(){ score=0;coins=0;lives=3;loadLevel(0); hideOverlay(); }
+function restartLevel(){ loadLevel(levelIndex); }
+
+function rectsOverlap(a,b){
+  return a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y;
+}
+function solidCollision(p, oldX, oldY){
+  p.onGround=false;
+  for(const q of level.platforms){
+    const r={x:q[0],y:q[1],w:q[2],h:q[3]};
+    if(!rectsOverlap(p,r)) continue;
+    const oldBottom=oldY+p.h, oldTop=oldY, oldRight=oldX+p.w, oldLeft=oldX;
+    if(oldBottom<=r.y+8 && p.vy>=0){ p.y=r.y-p.h;p.vy=0;p.onGround=true; }
+    else if(oldTop>=r.y+r.h-8 && p.vy<0){ p.y=r.y+r.h;p.vy=0; }
+    else if(oldRight<=r.x+8){ p.x=r.x-p.w;p.vx=0; }
+    else if(oldLeft>=r.x+r.w-8){ p.x=r.x+r.w;p.vx=0; }
+  }
+}
+function hurt(){
+  if(state!=="playing") return;
+  lives--; shake=10;
+  if(lives<=0){ showOverlay("Game Over","You ran out of lives. Try the level again!","Try Again",()=>{lives=3;score=0;coins=0;loadLevel(0);hideOverlay();}); }
+  else { player.x=level.spawn[0];player.y=level.spawn[1];player.vx=player.vy=0; }
+  updateHUD();
+}
+function showOverlay(title,text,button,action){
+  state="paused"; document.getElementById("panelTitle").textContent=title;
+  document.getElementById("panelText").textContent=text;
+  const b=document.getElementById("panelButton"); b.textContent=button;
+  b.onclick=action; document.getElementById("overlay").style.display="grid";
+}
+function hideOverlay(){document.getElementById("overlay").style.display="none";}
+
+function update(dt){
+  if(state!=="playing") return;
+  const left=keys.ArrowLeft||keys.a, right=keys.ArrowRight||keys.d;
+  if(left){player.vx=-MOVE;player.dir=-1;} else if(right){player.vx=MOVE;player.dir=1;}
+  else player.vx*=Math.pow(0.001,dt);
+  player.vx=Math.max(-MOVE,Math.min(MOVE,player.vx));
+  if((keys.Space||keys.ArrowUp||keys.w)&&player.onGround){player.vy=-JUMP;player.onGround=false;}
+  player.vy=Math.min(MAX_FALL,player.vy+GRAVITY*dt);
+
+  const oldX=player.x, oldY=player.y;
+  player.x+=player.vx*dt; solidCollision(player,oldX,oldY);
+  const beforeY=player.y; player.y+=player.vy*dt; solidCollision(player,oldX,beforeY);
+
+  if(player.y>H+120){hurt();return;}
+  player.x=Math.max(0,player.x);
+
+  for(const c of level.coins){
+    if(!c.taken && rectsOverlap(player,{x:c.x-10,y:c.y-10,w:20,h:20})){
+      c.taken=true;coins++;score+=100;updateHUD();
+    }
+  }
+  for(const e of level.enemies){
+    if(!e.alive) continue;
+    e.x+=e.vx*dt;
+    if(Math.abs(e.x-e.start)>e.range)e.vx*=-1;
+    if(rectsOverlap(player,e)){
+      if(player.vy>100 && player.y+player.h-e.y<22){e.alive=false;player.vy=-JUMP*.55;score+=200;updateHUD();}
+      else {hurt();return;}
+    }
+  }
+
+  if(player.x+player.w>level.goal[0]) finishLevel();
+  const target=Math.max(0,player.x-W*.38);
+  cameraX += (target-cameraX)*Math.min(1,dt*7);
+  shake=Math.max(0,shake-dt*30);
+}
+function finishLevel(){
+  if(levelIndex<levels.length-1){
+    showOverlay("Level Complete!","Nice run. Get ready for the next difficulty.","Next Level",()=>{hideOverlay();loadLevel(levelIndex+1);});
+  } else {
+    showOverlay("You Win!","You cleared all 3 levels. Final score: "+score,"Play Again",()=>{resetGame();});
+  }
+}
+
+function drawCloud(x,y,s=1){
+  ctx.fillStyle="#fff9"; ctx.beginPath();
+  ctx.arc(x,y,24*s,0,Math.PI*2);ctx.arc(x+25*s,y-12*s,30*s,0,Math.PI*2);
+  ctx.arc(x+55*s,y,22*s,0,Math.PI*2);ctx.fill();
+}
+function draw(){
+  const bg=level.bg;
+  ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+  // sky decorations
+  drawCloud(100-cameraX*.15,90,1); drawCloud(560-cameraX*.1,145,.8); drawCloud(900-cameraX*.12,75,1);
+  // distant hills
+  ctx.fillStyle="#65a3d7aa";
+  for(let x=-200-(cameraX*.25%500);x<W+500;x+=300){
+    ctx.beginPath();ctx.moveTo(x,H);ctx.lineTo(x+150,280);ctx.lineTo(x+300,H);ctx.fill();
+  }
+
+  ctx.save();
+  const sx=(Math.random()-.5)*shake, sy=(Math.random()-.5)*shake;ctx.translate(sx,sy);
+
+  // platforms
+  for(const q of level.platforms){
+    const x=q[0]-cameraX,y=q[1];
+    if(x+q[2]<-30||x>W+30)continue;
+    ctx.fillStyle=level.ground;ctx.fillRect(x,y,q[2],q[3]);
+    ctx.fillStyle="#a3e635";ctx.fillRect(x,y,q[2],7);
+    ctx.fillStyle="#3f6212";
+    for(let i=8;i<q[2];i+=24)ctx.fillRect(x+i,y+12,8,5);
+  }
+
+  // goal flag
+  const gx=level.goal[0]-cameraX;
+  ctx.fillStyle="#334155";ctx.fillRect(gx,250,7,220);
+  ctx.fillStyle="#f8fafc";ctx.beginPath();ctx.moveTo(gx+7,255);ctx.lineTo(gx+78,275);ctx.lineTo(gx+7,295);ctx.fill();
+  ctx.fillStyle="#ef4444";ctx.beginPath();ctx.arc(gx+7,245,8,0,Math.PI*2);ctx.fill();
+
+  // coins
+  for(const c of level.coins) if(!c.taken){
+    const x=c.x-cameraX;
+    ctx.fillStyle="#facc15";ctx.beginPath();ctx.arc(x,c.y,10,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle="#a16207";ctx.lineWidth=3;ctx.stroke();
+    ctx.fillStyle="#fff7a8";ctx.fillRect(x-2,c.y-7,4,8);
+  }
+
+  // enemies
+  for(const e of level.enemies) if(e.alive){
+    const x=e.x-cameraX;
+    ctx.fillStyle="#7f1d1d";ctx.fillRect(x,e.y+9,e.w,e.h-9);
+    ctx.fillStyle="#dc2626";ctx.beginPath();ctx.arc(x+16,e.y+11,16,Math.PI,0);ctx.fill();
+    ctx.fillStyle="#fff";ctx.fillRect(x+7,e.y+10,7,8);ctx.fillRect(x+19,e.y+10,7,8);
+    ctx.fillStyle="#111827";ctx.fillRect(x+10,e.y+12,3,5);ctx.fillRect(x+22,e.y+12,3,5);
+    ctx.fillStyle="#111827";ctx.fillRect(x+3,e.y+30,9,4);ctx.fillRect(x+21,e.y+30,9,4);
+  }
+
+  // player: deliberately original, Mario-like platformer hero
+  const px=player.x-cameraX,py=player.y;
+  ctx.fillStyle="#2563eb";ctx.fillRect(px+5,py+20,20,22);
+  ctx.fillStyle="#f59e0b";ctx.fillRect(px+7,py+4,17,19);
+  ctx.fillStyle="#f59e0b";ctx.fillRect(px+3,py+12,7,14);
+  ctx.fillStyle="#ef4444";ctx.fillRect(px+4,py,22,8);ctx.fillRect(px+1,py+5,28,6);
+  ctx.fillStyle="#111827";ctx.fillRect(px+17,py+10,3,4);
+  ctx.fillStyle="#78350f";ctx.fillRect(px+2,py+37,11,5);ctx.fillRect(px+19,py+37,11,5);
+  ctx.fillStyle="#1d4ed8";ctx.fillRect(px+3,py+22,24,5);
+
+  ctx.restore();
+
+  // progress bar
+  const prog=Math.max(0,Math.min(1,player.x/level.goal[0]));
+  ctx.fillStyle="#0005";ctx.fillRect(18,18,W-36,8);
+  ctx.fillStyle="#22c55e";ctx.fillRect(18,18,(W-36)*prog,8);
+}
+
+function loop(t){
+  const dt=Math.min(.033,(t-last)/1000||0);last=t;
+  update(dt);draw();requestAnimationFrame(loop);
+}
+window.addEventListener("keydown",e=>{
+  if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].includes(e.code))e.preventDefault();
+  keys[e.key]=true; keys[e.code]=true;
+  if(e.key.toLowerCase()==="r")restartLevel();
+});
+window.addEventListener("keyup",e=>{keys[e.key]=false;keys[e.code]=false;});
+document.getElementById("restart").onclick=restartLevel;
+
+loadLevel(0); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
